@@ -1,0 +1,8 @@
+playwright==1.48.0
+aiohttp==3.13.0
+beautifulsoup4==4.14.2
+lxml==6.0.2
+boto3==1.40.46
+requests==2.32.5
+python-dotenv==1.1.1
+python-dateutil==2.9.0.post0
