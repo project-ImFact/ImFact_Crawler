@@ -40,4 +40,5 @@ jobs:
           docker push $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$ECR_REPOSITORY:$IMAGE_TAG
 
       - name: Notify success
-        run: echo "[Success] pushed image to ECR: $ECR_REPOSITORY:$IMAGE_TAG"
+        run: |
+          echo "[Success] pushed image to ECR: $ECR_REPOSITORY:$IMAGE_TAG"
