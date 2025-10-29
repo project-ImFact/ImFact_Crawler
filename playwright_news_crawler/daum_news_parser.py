@@ -236,6 +236,7 @@ class DaumNewsParser:
                     "category": row.get("category"),
                     "subcategory": row.get("subcategory"),
                     "block": row.get("block"),
+                    "reliability_score": None,
                 })
                 return article
             except Exception as e:
