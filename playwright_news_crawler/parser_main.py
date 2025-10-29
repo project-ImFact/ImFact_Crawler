@@ -11,4 +11,3 @@ if __name__ == "__main__":
 
     s3_utils = S3Utils()
     s3_utils.upload_file()
-    
