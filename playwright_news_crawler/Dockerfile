@@ -14,7 +14,7 @@ RUN pip install --upgrade pip && \
 
 COPY . .
 
-RUN playwright install --with-deps chromium
+RUN playwright install-deps
 
 RUN chown -R pwuser:pwuser /app
 USER pwuser
