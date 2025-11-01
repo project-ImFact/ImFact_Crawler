@@ -283,7 +283,7 @@ class DaumNewsCrawler:
         for k in counts:
             counts[k] = counts[k] // 10
 
-        new_data = []
+        data_cropped = []
         cat_count = {}
 
         for d in data:
@@ -293,20 +293,19 @@ class DaumNewsCrawler:
             if not key:
                 continue
             if counts.get(key, 0) > 0 or cat_count.get(cat, 0) < 20:
-                new_data.append(d)
+                data_cropped.append(d)
                 counts[key] = counts.get(key, 0) - 1
                 cat_count[cat] = cat_count.get(cat, 0) + 1
 
         filtered_category = {}
-        filtered_subcategory = {}
 
-        for d in new_data:
+        for d in data_cropped:
             cat = d["category"].strip()
             filtered_category[cat] = filtered_category.get(cat, 0) + 1
 
         print("\n===================================\n")
         print("[필터링 완료]")
-        print(f"총 기사 수 (필터링 후): {len(new_data)}")
+        print(f"총 기사 수 (필터링 후): {len(data_cropped)}")
         print("필터링 후 카테고리별 기사 수:")
         for cat, cnt in sorted(filtered_category.items(), key=lambda x: (-x[1], x[0])):
             print(f"{cat:20} {cnt}")
@@ -314,7 +313,7 @@ class DaumNewsCrawler:
 
         try:
             with tempfile.NamedTemporaryFile("w", delete=False, encoding="utf-8") as tmp:
-                for item in data:
+                for item in data_cropped:
                     tmp.write(json.dumps(item, ensure_ascii=False) + "\n")
                 tmp_path = tmp.name
 
