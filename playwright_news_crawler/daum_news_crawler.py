@@ -303,7 +303,6 @@ class DaumNewsCrawler:
             cat = d["category"].strip()
             filtered_category[cat] = filtered_category.get(cat, 0) + 1
 
-        print("\n===================================\n")
         print("[필터링 완료]")
         print(f"총 기사 수 (필터링 후): {len(data_cropped)}")
         print("필터링 후 카테고리별 기사 수:")
@@ -322,7 +321,6 @@ class DaumNewsCrawler:
             if os.path.exists(tmp_path):
                 os.remove(tmp_path)
 
-        print("\n===================================\n")
         print("[저장 완료]")
         print(f"결과가 {self.NEWS_URLS_JSONL} 파일에 저장됨.")
         print("\n===================================\n")
