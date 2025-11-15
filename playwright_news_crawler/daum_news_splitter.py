@@ -74,10 +74,10 @@ class DaumNewsSplitter:
         except Exception:
             return None
 
-        filename = f"image_{int(time.time()*1000)}.{img_url.lower().split(".")[-1]}"
+        filename = f"image_{int(time.time()*1000)}.{img_url.lower().split('.')[-1]}"
         s3_bucket = "imfact-news-images"
         s3_key = f"{doc_id}/{filename}"
-        content_type = f"image/{img_url.lower().split(".")[-1]}"
+        content_type = f"image/{img_url.lower().split('.')[-1]}"
 
         try:
             self.s3_client.put_object(
