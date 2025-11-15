@@ -74,7 +74,7 @@ class DaumNewsSplitter:
         except Exception:
             return None
 
-        filename = f"image_{int(time.time()*1000)}.{content_type}"
+        filename = f"image_{int(time.time()*1000)}.{img_url.lower().split(".")[-1]}"
         s3_bucket = "imfact-news-images"
         s3_key = f"{doc_id}/{filename}"
         content_type = f"image/{img_url.lower().split(".")[-1]}"
@@ -105,7 +105,9 @@ class DaumNewsSplitter:
 
         body_items = []
 
-        for node in article_view.descendants:
+        nodes = article_view.find_all(["p", "div", "figure"], recursive=True)
+
+        for node in nodes:
             if node.name == "figure":
                 img_tag = node.find("img")
                 if not img_tag:
@@ -167,7 +169,7 @@ class DaumNewsSplitter:
                 return None
 
             try:
-                doc_id, body = self.parse_article_body(session, html)
+                doc_id, body = await self.parse_article_body(session, html)
                 if not doc_id and not body:
                     raise ValueError("본문 파싱 실패")
 
