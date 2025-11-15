@@ -8,6 +8,7 @@ from pathlib import Path
 from datetime import datetime, timezone, timedelta
 from bs4 import BeautifulSoup
 import logging
+import boto3
 
 class DaumNewsParser:
     def __init__(self):
@@ -27,6 +28,8 @@ class DaumNewsParser:
             "Accept-Language": "ko-KR,ko;q=0.9",
             "Referer": "https://news.daum.net/",
         }
+
+        self.s3_client = boto3.client("s3")
 
         self.NAME_MATCH_RE = re.compile(r"^[가-힣]{2,3}$")
         self.EMAIL_END_RE = re.compile(r"\(?[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\)?$")
