@@ -11,15 +11,12 @@ import logging
 
 class DaumNewsParser:
     def __init__(self):
-        # -----------------------------
-        # 설정
-        # -----------------------------
-        self.NEWS_URLS_JSONL = "news_urls.jsonl"       # Playwright 수집 결과
-        self.NEWS_CURATED_JSONL = "news_curated.jsonl" # 1줄 1기사 JSON
+        self.NEWS_URLS_JSONL = "news_urls.jsonl"
+        self.NEWS_CURATED_JSONL = "news_curated.jsonl"
         self.REQ_TIMEOUT = 10
         self.TIMEOUT = aiohttp.ClientTimeout(total=self.REQ_TIMEOUT)
         self.MAX_RETRIES = 2
-        self.MAX_CONCURRENCY = 50  # 동시에 처리할 요청 수
+        self.MAX_CONCURRENCY = 50
 
         self.HEADERS = {
             "User-Agent": (
@@ -41,9 +38,6 @@ class DaumNewsParser:
             datefmt="%H:%M:%S",
         )
 
-    # -----------------------------
-    # 유틸 함수
-    # -----------------------------
     def load_urls(self, path: str):
         p = Path(path)
         data = []
@@ -125,11 +119,6 @@ class DaumNewsParser:
         if not article_view:
             return None
         lines = []
-        summary = article_view.find_previous("strong", class_="summary_view")
-        if summary:
-            lead = self.clean_text(summary.get_text(" ", strip=True))
-            if lead:
-                lines.append(lead)
         for node in article_view.find_all(["p", "blockquote"], recursive=True):
             txt = self.clean_text(node.get_text(" ", strip=True))
             if not txt:
@@ -179,9 +168,6 @@ class DaumNewsParser:
             "body": body,
         }
 
-    # -----------------------------
-    # 비동기 HTTP 및 처리
-    # -----------------------------
     async def fetch(self, session: ClientSession, url: str):
         for i in range(self.MAX_RETRIES):
             try:
@@ -226,17 +212,22 @@ class DaumNewsParser:
             tasks = [self.process_article(session, sem, row) for row in urls]
             results = await asyncio.gather(*tasks)
 
-        ok = 0
-        with open(self.NEWS_CURATED_JSONL, "w", encoding="utf-8") as jf:
-            for a in results:
-                if not a:
-                    continue
-                jf.write(json.dumps(a, ensure_ascii=False) + "\n")
-                ok += 1
+        jsonl_data = ""
+
+        for item in results:
+            if not item:
+                continue
+            jsonl_data += json.dumps(item, ensure_ascii=False) + "\n"
+
+        self.s3_client.put_object(
+            Bucket="imfact-news",
+            Key=f"curated/news_curated.jsonl",
+            Body=jsonl_data.encode("utf-8"),
+            ContentType="application/json",
+        )
 
         print("\n===================================\n")
         print("[완료] 파싱 완료")
-        print(f"성공 {ok}건, 실패 {len(urls) - ok}건")
         print(f"- JSONL: {self.NEWS_CURATED_JSONL}")
         print(f"실행 시간: {time.time() - start:.2f}초")
         print("\n===================================\n")

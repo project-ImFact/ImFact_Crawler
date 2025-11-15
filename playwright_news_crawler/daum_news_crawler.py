@@ -1,7 +1,6 @@
 import json
 import os
 import tempfile
-import time
 from playwright.sync_api import sync_playwright
 
 
@@ -254,8 +253,6 @@ class DaumNewsCrawler:
         return results
 
     def run(self):
-        start = time.time()
-
         data = self.crawl()
         self.quit()
 
@@ -267,10 +264,7 @@ class DaumNewsCrawler:
         print("[크롤링 완료]")
         print(f"총 수집된 기사 수: {len(data)}")
         print("수집 실패 카테고리:", self.cat_list)
-        end = time.time()
-        print(f"실행 시간: {end - start:.4f}초")
         print("\n===================================\n")
-
 
         counts = {}
 
@@ -324,8 +318,3 @@ class DaumNewsCrawler:
         print("[저장 완료]")
         print(f"결과가 {self.NEWS_URLS_JSONL} 파일에 저장됨.")
         print("\n===================================\n")
-
-
-if __name__ == "__main__":
-    crawler = DaumNewsCrawler(headless=True)
-    crawler.run()
