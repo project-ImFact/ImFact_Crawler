@@ -1,7 +1,6 @@
 import json
 import os
 import tempfile
-import time
 from playwright.sync_api import sync_playwright
 
 
@@ -254,8 +253,6 @@ class DaumNewsCrawler:
         return results
 
     def run(self):
-        start = time.time()
-
         data = self.crawl()
         self.quit()
 
@@ -263,9 +260,53 @@ class DaumNewsCrawler:
             print("[경고] 수집 중 오류 발생 - 종료")
             return None
 
+        print("\n===================================\n")
+        print("[크롤링 완료]")
+        print(f"총 수집된 기사 수: {len(data)}")
+        print("수집 실패 카테고리:", self.cat_list)
+        print("\n===================================\n")
+
+        counts = {}
+
+        for d in data:
+            if d["subcategory"].strip():
+                counts[d["subcategory"]] = counts.get(d["subcategory"], 0) + 1
+            elif d["category"].strip():
+                counts[d["category"]] = counts.get(d["category"], 0) + 1
+
+        for k in counts:
+            counts[k] = counts[k] // 10
+
+        data_cropped = []
+        cat_count = {}
+
+        for d in data:
+            cat = d["category"].strip()
+            sub = d["subcategory"].strip()
+            key = sub if sub else cat
+            if not key:
+                continue
+            if counts.get(key, 0) > 0 or cat_count.get(cat, 0) < 20:
+                data_cropped.append(d)
+                counts[key] = counts.get(key, 0) - 1
+                cat_count[cat] = cat_count.get(cat, 0) + 1
+
+        filtered_category = {}
+
+        for d in data_cropped:
+            cat = d["category"].strip()
+            filtered_category[cat] = filtered_category.get(cat, 0) + 1
+
+        print("[필터링 완료]")
+        print(f"총 기사 수 (필터링 후): {len(data_cropped)}")
+        print("필터링 후 카테고리별 기사 수:")
+        for cat, cnt in sorted(filtered_category.items(), key=lambda x: (-x[1], x[0])):
+            print(f"{cat:20} {cnt}")
+        print("\n===================================\n")
+
         try:
             with tempfile.NamedTemporaryFile("w", delete=False, encoding="utf-8") as tmp:
-                for item in data:
+                for item in data_cropped:
                     tmp.write(json.dumps(item, ensure_ascii=False) + "\n")
                 tmp_path = tmp.name
 
@@ -274,16 +315,6 @@ class DaumNewsCrawler:
             if os.path.exists(tmp_path):
                 os.remove(tmp_path)
 
+        print("[저장 완료]")
+        print(f"결과가 {self.NEWS_URLS_JSONL} 파일에 저장됨.")
         print("\n===================================\n")
-        print("[완료] 크롤링 완료")
-        print(f"총 수집된 기사 수: {len(data)}")
-        print(f"결과가 {self.NEWS_URLS_JSONL} 파일에 저장되었습니다.")
-        print("수집 실패 카테고리:", self.cat_list)
-        end = time.time()
-        print(f"실행 시간: {end - start:.4f}초")
-        print("\n===================================\n")
-
-
-if __name__ == "__main__":
-    crawler = DaumNewsCrawler(headless=True)
-    crawler.run()

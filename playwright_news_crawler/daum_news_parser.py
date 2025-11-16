@@ -8,19 +8,16 @@ from pathlib import Path
 from datetime import datetime, timezone, timedelta
 from bs4 import BeautifulSoup
 import logging
+import boto3
 
 class DaumNewsParser:
     def __init__(self):
-        # -----------------------------
-        # 설정
-        # -----------------------------
-        self.NEWS_URLS_JSONL = "news_urls.jsonl"     # Playwright 수집 결과
-        self.NEWS_CURATED_JSONL   = "news_curated.jsonl"  # 1줄 1기사 JSON
-        self.NEWS_CURATED_CSV     = "news_curated.csv"    # 요약 CSV
+        self.NEWS_URLS_JSONL = "news_urls.jsonl"
+        self.NEWS_CURATED_JSONL = "news_curated.jsonl"
         self.REQ_TIMEOUT = 10
         self.TIMEOUT = aiohttp.ClientTimeout(total=self.REQ_TIMEOUT)
         self.MAX_RETRIES = 2
-        self.MAX_CONCURRENCY = 50  # 동시에 처리할 요청 수
+        self.MAX_CONCURRENCY = 50
 
         self.HEADERS = {
             "User-Agent": (
@@ -32,6 +29,8 @@ class DaumNewsParser:
             "Referer": "https://news.daum.net/",
         }
 
+        self.s3_client = boto3.client("s3")
+
         self.NAME_MATCH_RE = re.compile(r"^[가-힣]{2,3}$")
         self.EMAIL_END_RE = re.compile(r"\(?[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\)?$")
         self.CLEAN_WS = re.compile(r"\s+")
@@ -41,10 +40,7 @@ class DaumNewsParser:
             format="%(asctime)s [%(levelname)s] %(message)s",
             datefmt="%H:%M:%S",
         )
-
-    # -----------------------------
-    # 유틸 함수
-    # -----------------------------
+    
     def load_urls(self, path: str):
         p = Path(path)
         data = []
@@ -58,32 +54,24 @@ class DaumNewsParser:
                         data.append(json.loads(line))
                     except Exception:
                         continue
-        else:
-            try:
-                text = p.read_text(encoding="utf-8")
-                data = json.loads(text)
-            except Exception:
-                data = []
-
         seen = set()
         rows = []
         for row in data:
-            u = row.get("url")
-            if not u or u in seen:
+            url = row.get("url")
+            if not url or url in seen:
                 continue
-            seen.add(u)
+            seen.add(url)
             rows.append({
                 "category": row.get("category"),
                 "subcategory": row.get("subcategory"),
                 "block": row.get("block"),
-                "url": u,
+                "url": url,
             })
+                   
         return rows
-
 
     def text_or_none(self, el):
         return el.get_text(strip=True) if el else None
-
 
     def clean_text(self, s: str | None):
         if not s:
@@ -91,7 +79,6 @@ class DaumNewsParser:
         s = s.replace("\u200b", " ")
         s = self.CLEAN_WS.sub(" ", s).strip()
         return s if s else None
-
 
     def parse_og_meta(self, soup: BeautifulSoup, prop: str) -> str | None:
         tag = soup.find("meta", attrs={"property": prop})
@@ -102,7 +89,6 @@ class DaumNewsParser:
             if isinstance(content, str):
                 return content.strip()
         return None
-
 
     def parse_datetime(self, dt_text: str | None):
         if not dt_text:
@@ -126,16 +112,10 @@ class DaumNewsParser:
             pass
         return None
 
-
     def extract_body_text(self, article_view):
         if not article_view:
             return None
         lines = []
-        summary = article_view.find_previous("strong", class_="summary_view")
-        if summary:
-            lead = self.clean_text(summary.get_text(" ", strip=True))
-            if lead:
-                lines.append(lead)
         for node in article_view.find_all(["p", "blockquote"], recursive=True):
             txt = self.clean_text(node.get_text(" ", strip=True))
             if not txt:
@@ -147,7 +127,6 @@ class DaumNewsParser:
             lines = lines[:-1]
         body = "\n".join(lines).strip()
         return body or None
-
 
     def parse_article(self, html: str, url: str, category_hint: str | None = None):
         soup = BeautifulSoup(html, "lxml")
@@ -186,31 +165,6 @@ class DaumNewsParser:
             "body": body,
         }
 
-
-    def to_csv_row(self, d: dict):
-        def esc(x):
-            if x is None:
-                return ""
-            return '"' + str(x).replace('"', '""').replace("\n", "\\n") + '"'
-        cols = [
-            "doc_id",
-            "url",
-            "category",
-            "subcategory",
-            "block",
-            "title",
-            "press",
-            "reporter",
-            "reg_datetime",
-            "summary",
-            "body",
-        ]
-        return ",".join(esc(d.get(c)) for c in cols)
-
-
-    # -----------------------------
-    # 비동기 HTTP 및 처리
-    # -----------------------------
     async def fetch(self, session: ClientSession, url: str):
         for i in range(self.MAX_RETRIES):
             try:
@@ -220,7 +174,6 @@ class DaumNewsParser:
             except Exception:
                 await asyncio.sleep(0.5 * (i + 1))
         return None
-
 
     async def process_article(self, session, sem, row):
         async with sem:
@@ -236,6 +189,7 @@ class DaumNewsParser:
                     "category": row.get("category"),
                     "subcategory": row.get("subcategory"),
                     "block": row.get("block"),
+                    "reliability_score": None,
                 })
                 return article
             except Exception as e:
@@ -255,24 +209,22 @@ class DaumNewsParser:
             tasks = [self.process_article(session, sem, row) for row in urls]
             results = await asyncio.gather(*tasks)
 
-        ok = 0
-        with open(self.NEWS_CURATED_JSONL, "w", encoding="utf-8") as jf, open(self.NEWS_CURATED_CSV, "w", encoding="utf-8") as cf:
-            cf.write("doc_id,url,category,subcategory,block,title,press,reporter,reg_datetime,summary,body\n")
-            for a in results:
-                if not a:
-                    continue
-                jf.write(json.dumps(a, ensure_ascii=False) + "\n")
-                cf.write(self.to_csv_row(a) + "\n")
-                ok += 1
+        jsonl_data = ""
+
+        for item in results:
+            if not item:
+                continue
+            jsonl_data += json.dumps(item, ensure_ascii=False) + "\n"
+
+        self.s3_client.put_object(
+            Bucket="imfact-news",
+            Key=f"curated/news_curated.jsonl",
+            Body=jsonl_data.encode("utf-8"),
+            ContentType="application/json",
+        )
 
         print("\n===================================\n")
-
         print("[완료] 파싱 완료")
-        print(f"성공 {ok}건, 실패 {len(urls) - ok}건")
         print(f"- JSONL: {self.NEWS_CURATED_JSONL}")
-        print(f"- CSV   : {self.NEWS_CURATED_CSV}")
-
-        end = time.time()
-        print(f"실행 시간: {end - start:.2f}초")
-
+        print(f"실행 시간: {time.time() - start:.2f}초")
         print("\n===================================\n")
