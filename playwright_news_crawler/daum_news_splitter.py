@@ -48,8 +48,7 @@ class DaumNewsSplitter:
 
     def load_urls(self, path: str):
         p = Path(path)
-        rows = []
-
+        data = []
         if p.suffix.lower() == ".jsonl":
             with p.open("r", encoding="utf-8") as f:
                 for line in f:
@@ -57,12 +56,18 @@ class DaumNewsSplitter:
                     if not line:
                         continue
                     try:
-                        obj = json.loads(line)
-                    except:
+                        data.append(json.loads(line))
+                    except Exception:
                         continue
-                    url = obj.get("url")
-                    if url:
-                        rows.append({"url": url})
+        seen = set()
+        rows = []
+        for row in data:
+            url = row.get("url")
+            if not url or url in seen:
+                continue
+            seen.add(url)
+            rows.append({"url": url})
+                   
         return rows
 
     async def download_and_upload_image(self, session, img_url: str, doc_id: str):

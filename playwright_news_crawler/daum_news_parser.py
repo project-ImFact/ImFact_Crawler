@@ -40,7 +40,7 @@ class DaumNewsParser:
             format="%(asctime)s [%(levelname)s] %(message)s",
             datefmt="%H:%M:%S",
         )
-
+    
     def load_urls(self, path: str):
         p = Path(path)
         data = []
@@ -54,26 +54,20 @@ class DaumNewsParser:
                         data.append(json.loads(line))
                     except Exception:
                         continue
-        else:
-            try:
-                text = p.read_text(encoding="utf-8")
-                data = json.loads(text)
-            except Exception:
-                data = []
-
         seen = set()
         rows = []
         for row in data:
-            u = row.get("url")
-            if not u or u in seen:
+            url = row.get("url")
+            if not url or url in seen:
                 continue
-            seen.add(u)
+            seen.add(url)
             rows.append({
                 "category": row.get("category"),
                 "subcategory": row.get("subcategory"),
                 "block": row.get("block"),
-                "url": u,
+                "url": url,
             })
+                   
         return rows
 
     def text_or_none(self, el):
