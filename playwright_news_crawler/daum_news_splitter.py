@@ -90,8 +90,7 @@ class DaumNewsSplitter:
                 Bucket=s3_bucket,
                 Key=s3_key,
                 Body=content,
-                ContentType=content_type,
-                ACL="public-read",
+                ContentType=content_type
             )
         except Exception as e:
             print("S3 업로드 실패:", e)
